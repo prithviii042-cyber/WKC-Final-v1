@@ -356,6 +356,160 @@ const tierBadge = (tier) => {
 };
 
 
+// ===== AI CO-PILOT COMPONENTS =====
+const AGENT_PALETTE = [T.contract, T.confirmed, T.adj, T.warn, T.spot, T.gold];
+const agentColor = (name, i) => AGENT_PALETTE[Math.abs((name || '').split('').reduce((s, c) => s + c.charCodeAt(0), i)) % AGENT_PALETTE.length];
+
+const QUICK_PROMPTS = [
+  'How can I improve my Cash Conversion Cycle?',
+  'Ways to increase cashflow in the next 4 weeks',
+  'Where can I optimize AP payment timing?',
+  'What is driving my minimum balance risk?'
+];
+
+const AgentTrace = ({ agents, thinking }) => (
+  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0 10px' }}>
+    {thinking && !agents?.length && (
+      <span style={{ fontSize: 10, fontFamily: 'monospace', color: T.t3, display: 'flex', alignItems: 'center', gap: 5 }}>
+        <span style={{ width: 6, height: 6, borderRadius: 3, background: T.contract, display: 'inline-block', animation: 'wkcPulse 1s infinite' }} />
+        consulting specialist agents…
+      </span>
+    )}
+    {agents?.map((a, i) => (
+      <span key={i} title={a.contribution} style={{
+        fontSize: 9, fontWeight: 700, padding: '3px 8px', borderRadius: 20,
+        background: agentColor(a.name, i) + '14', color: agentColor(a.name, i),
+        border: `1px solid ${agentColor(a.name, i)}33`, fontFamily: 'monospace', letterSpacing: '0.02em'
+      }}>
+        {a.name}
+      </span>
+    ))}
+  </div>
+);
+
+const SuggestionCard = ({ s, decided, onAgree, onDisagree, flashed }) => (
+  <div style={{
+    border: `1px solid ${decided === 'agreed' ? T.confirmed + '55' : decided === 'dismissed' ? T.b1 : T.b2}`,
+    borderRadius: 8, padding: '10px 12px', marginBottom: 8,
+    background: decided === 'agreed' ? T.confirmed + '08' : decided === 'dismissed' ? T.bg3 : T.bg1,
+    opacity: decided === 'dismissed' ? 0.55 : 1, transition: 'all .2s'
+  }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: T.t0 }}>{s.title}</div>
+      {s.impact && <div style={{ fontSize: 10, fontWeight: 700, color: T.confirmed, whiteSpace: 'nowrap' }}>{s.impact}</div>}
+    </div>
+    <div style={{ fontSize: 11, color: T.t2, lineHeight: 1.4, margin: '4px 0 8px' }}>{s.detail}</div>
+    {s.agent && <div style={{ fontSize: 9, color: T.t3, fontFamily: 'monospace', marginBottom: 8 }}>via {s.agent}</div>}
+    {!decided ? (
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button onClick={() => onAgree(s)} style={{
+          flex: 1, padding: '5px 0', borderRadius: 5, border: `1px solid ${T.confirmed}`,
+          background: T.confirmed, color: '#fff', fontWeight: 700, fontSize: 11, cursor: 'pointer'
+        }}>Agree</button>
+        <button onClick={() => onDisagree(s)} style={{
+          flex: 1, padding: '5px 0', borderRadius: 5, border: `1px solid ${T.b2}`,
+          background: T.bg1, color: T.t2, fontWeight: 700, fontSize: 11, cursor: 'pointer'
+        }}>Disagree</button>
+      </div>
+    ) : (
+      <div style={{ fontSize: 10, fontWeight: 700, color: decided === 'agreed' ? T.confirmed : T.t3 }}>
+        {decided === 'agreed' ? (flashed ? '✓ Added to Action Panel' : '✓ In Action Panel') : 'Dismissed'}
+      </div>
+    )}
+  </div>
+);
+
+const CopilotDrawer = ({ open, onClose, messages, input, onInputChange, onSend, loading, error, decided, onAgree, onDisagree, flashed, actionCount }) => (
+  <>
+    <style>{`@keyframes wkcPulse{0%,100%{opacity:.3}50%{opacity:1}}`}</style>
+    <div onClick={onClose} style={{
+      position: 'fixed', inset: 0, background: 'rgba(15,28,46,0.25)', zIndex: 40,
+      opacity: open ? 1 : 0, pointerEvents: open ? 'auto' : 'none', transition: 'opacity .2s'
+    }} />
+    <div style={{
+      position: 'fixed', top: 0, right: 0, height: '100vh', width: 400, maxWidth: '92vw',
+      background: T.bg0, borderLeft: `1px solid ${T.b1}`, boxShadow: '-4px 0 24px rgba(15,28,46,0.12)',
+      zIndex: 41, display: 'flex', flexDirection: 'column',
+      transform: open ? 'translateX(0)' : 'translateX(100%)', transition: 'transform .25s ease'
+    }}>
+      <div style={{ padding: '14px 16px', borderBottom: `1px solid ${T.b1}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: T.bg1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ width: 26, height: 26, borderRadius: 13, background: 'linear-gradient(135deg,#1478d4,#7c3aed)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 12, fontWeight: 800 }}>✦</div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: T.t0 }}>AI Co-Pilot</div>
+            <div style={{ fontSize: 9, color: T.t3 }}>Cashflow &amp; CCC strategy</div>
+          </div>
+        </div>
+        <button onClick={onClose} style={{ border: 'none', background: 'none', color: T.t3, fontSize: 16, cursor: 'pointer', padding: 4 }}>✕</button>
+      </div>
+
+      <div style={{ flex: 1, overflowY: 'auto', padding: '14px 16px' }}>
+        {messages.length === 0 && (
+          <div>
+            <div style={{ fontSize: 11, color: T.t2, marginBottom: 10, lineHeight: 1.5 }}>
+              Ask about strategies to improve cashflow, shorten your Cash Conversion Cycle, or manage liquidity risk. The co-pilot will engage the relevant specialist agents and return concrete suggestions you can action.
+            </div>
+            {QUICK_PROMPTS.map((p, i) => (
+              <button key={i} onClick={() => onSend(p)} style={{
+                display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', marginBottom: 6,
+                borderRadius: 6, border: `1px solid ${T.b1}`, background: T.bg1, color: T.t1, fontSize: 11, cursor: 'pointer'
+              }}>{p}</button>
+            ))}
+          </div>
+        )}
+        {messages.map(m => m.role === 'user' ? (
+          <div key={m.id} style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+            <div style={{ maxWidth: '85%', background: T.contract, color: '#fff', borderRadius: '10px 10px 2px 10px', padding: '7px 11px', fontSize: 12 }}>{m.text}</div>
+          </div>
+        ) : (
+          <div key={m.id} style={{ marginBottom: 14 }}>
+            <AgentTrace agents={m.agents} />
+            {m.text && <div style={{ fontSize: 12, color: T.t1, lineHeight: 1.5, marginBottom: 8 }}>{m.text}</div>}
+            {m.suggestions?.map(s => (
+              <SuggestionCard key={s.uid} s={s} decided={decided[s.uid]} onAgree={onAgree} onDisagree={onDisagree} flashed={flashed === s.uid} />
+            ))}
+          </div>
+        ))}
+        {loading && (
+          <div style={{ marginBottom: 14 }}>
+            <AgentTrace agents={[]} thinking />
+          </div>
+        )}
+        {error && <div style={{ fontSize: 11, color: T.neg, marginBottom: 10 }}>{error}</div>}
+      </div>
+
+      <div style={{ padding: 12, borderTop: `1px solid ${T.b1}`, background: T.bg1 }}>
+        {actionCount > 0 && <div style={{ fontSize: 9, color: T.t3, marginBottom: 6, fontFamily: 'monospace' }}>{actionCount} item{actionCount === 1 ? '' : 's'} in Action Panel</div>}
+        <form onSubmit={e => { e.preventDefault(); onSend(input); }} style={{ display: 'flex', gap: 6 }}>
+          <input value={input} onChange={e => onInputChange(e.target.value)} placeholder="Ask the co-pilot…" style={{
+            flex: 1, background: T.bg3, border: `1px solid ${T.b2}`, borderRadius: 6, fontSize: 12, padding: '8px 10px', outline: 'none'
+          }} />
+          <button type="submit" disabled={loading || !input.trim()} style={{
+            padding: '0 14px', borderRadius: 6, border: 'none', background: T.contract, color: '#fff',
+            fontWeight: 700, fontSize: 12, cursor: loading || !input.trim() ? 'default' : 'pointer', opacity: loading || !input.trim() ? 0.5 : 1
+          }}>Ask</button>
+        </form>
+      </div>
+    </div>
+  </>
+);
+
+const CopilotFAB = ({ onClick, open, pendingCount }) => !open && (
+  <button onClick={onClick} style={{
+    position: 'fixed', bottom: 22, right: 22, zIndex: 39, width: 52, height: 52, borderRadius: 26,
+    background: 'linear-gradient(135deg,#1478d4,#7c3aed)', border: 'none', color: '#fff', fontSize: 20,
+    boxShadow: '0 4px 16px rgba(20,120,212,0.35)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
+  }}>
+    ✦
+    {pendingCount > 0 && (
+      <span style={{
+        position: 'absolute', top: -3, right: -3, background: T.neg, color: '#fff', fontSize: 9, fontWeight: 800,
+        borderRadius: 9, minWidth: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px'
+      }}>{pendingCount}</span>
+    )}
+  </button>
+);
+
 // ===== MAIN APP COMPONENT =====
 export default function App() {
   const [page, setPage] = useState('model');
@@ -377,6 +531,15 @@ export default function App() {
   const [panel, setPanel] = useState('scen');
   const [saved, setSaved] = useState([]);
   const [saveName, setSaveName] = useState('');
+
+  // ===== AI CO-PILOT + ACTION PANEL STATE =====
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [copilotMsgs, setCopilotMsgs] = useState([]);
+  const [copilotInput, setCopilotInput] = useState('');
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotError, setCopilotError] = useState(null);
+  const [actionItems, setActionItems] = useState([]);
+  const [actionFlash, setActionFlash] = useState(null);
 
   const upS = useCallback((id, patch) => setScen(prev => ({ ...prev, [id]: { ...prev[id], ...patch } })), []);
   const upM = useCallback((id, patch) => setMacro(prev => ({ ...prev, [id]: { ...prev[id], ...patch } })), []);
@@ -473,7 +636,66 @@ export default function App() {
     return { eAR13, eAP13, eNet13, adjNet13, minEBal, cAR13, minABal, scenActive, delta, alertWks, maxDraw };
   })();
 
+  // ===== AI CO-PILOT =====
+  const askCopilot = useCallback(async (question) => {
+    const q = (question || '').trim();
+    if (!q || copilotLoading) return;
+    const msgId = Date.now();
+    setCopilotMsgs(prev => [...prev, { id: msgId, role: 'user', text: q }]);
+    setCopilotInput('');
+    setCopilotLoading(true);
+    setCopilotError(null);
+    try {
+      const snapshot = {
+        region, tier, activeScenarios: activeScenCount, activeMacros: activeMacroCount,
+        alertThreshold: thresh, alertWeeksBreached: kpi.alertWks,
+        expectedAR13W: Math.round(kpi.eAR13), expectedAP13W: Math.round(kpi.eAP13),
+        expectedNet13W: Math.round(kpi.eNet13), scenarioAdjustedNet13W: kpi.scenActive ? Math.round(kpi.adjNet13) : null,
+        minExpectedBalance: Math.round(kpi.minEBal), minAdjustedBalance: Math.round(kpi.minABal),
+        maxDrawOnRCF: Math.round(kpi.maxDraw), rcfLimit: RCF_DEFAULT, openingCash: OPENING_CASH
+      };
+      const res = await fetch('/api/copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q, context: snapshot })
+      });
+      if (!res.ok) throw new Error(`Co-pilot request failed (${res.status})`);
+      const data = await res.json();
+      setCopilotMsgs(prev => [...prev, {
+        id: msgId + 1, role: 'assistant',
+        agents: Array.isArray(data.agentsEngaged) ? data.agentsEngaged : [],
+        text: data.analysis || '', suggestions: Array.isArray(data.suggestions) ? data.suggestions.map((s, i) => ({ ...s, uid: `${msgId}-${i}` })) : []
+      }]);
+    } catch (e) {
+      setCopilotError('The co-pilot service is unavailable right now. Please try again in a moment.');
+    } finally {
+      setCopilotLoading(false);
+    }
+  }, [region, tier, activeScenCount, activeMacroCount, thresh, kpi, copilotLoading]);
 
+  const [decidedSuggestions, setDecidedSuggestions] = useState({});
+
+  const agreeSuggestion = useCallback((sugg) => {
+    setDecidedSuggestions(prev => ({ ...prev, [sugg.uid]: 'agreed' }));
+    setActionItems(prev => [{
+      id: sugg.uid, title: sugg.title || 'Untitled action', detail: sugg.detail || '',
+      agent: sugg.agent || 'Co-Pilot', impact: sugg.impact || '', status: 'pending', addedAt: new Date().toISOString()
+    }, ...prev]);
+    setActionFlash(sugg.uid);
+    setTimeout(() => setActionFlash(f => f === sugg.uid ? null : f), 1800);
+  }, []);
+
+  const disagreeSuggestion = useCallback((sugg) => {
+    setDecidedSuggestions(prev => ({ ...prev, [sugg.uid]: 'dismissed' }));
+  }, []);
+
+  const setActionStatus = useCallback((id, status) => {
+    setActionItems(prev => prev.map(a => a.id === id ? { ...a, status } : a));
+  }, []);
+
+  const removeActionItem = useCallback((id) => {
+    setActionItems(prev => prev.filter(a => a.id !== id));
+  }, []);
 
 
 
@@ -491,10 +713,10 @@ export default function App() {
           </div>
         </div>
         <div style={{ display:'flex', gap:6 }}>
-          {['model','scenario'].map(p => (
+          {['model','scenario','action'].map(p => (
             <button key={p} onClick={()=>setPage(p)}
               style={{ padding:'6px 14px',borderRadius:6,border:`1px solid ${page===p?T.contract:T.b1}`,background:page===p?T.contract+'10':T.bg1,color:page===p?T.contract:T.t2,fontWeight:600,fontSize:12,cursor:'pointer' }}>
-              {p==='model'?'Forecast Model':`Scenario Builder (${activeScenCount})`}
+              {p==='model'?'Forecast Model':p==='scenario'?`Scenario Builder (${activeScenCount})`:`Action Panel (${actionItems.filter(a=>a.status!=='done').length})`}
             </button>
           ))}
         </div>
@@ -889,7 +1111,7 @@ export default function App() {
           )}
 
         </div>
-      ) : (
+      ) : page === 'scenario' ? (
 
 
         /* PAGE 2: SCENARIO BUILDER */
@@ -1342,7 +1564,81 @@ export default function App() {
           )}
 
         </div>
+      ) : (
+
+        /* PAGE 3: ACTION PANEL */
+        <div style={{ padding:'16px 24px' }}>
+          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-end', marginBottom:14 }}>
+            <div>
+              <div style={{ fontSize:15, fontWeight:700, color:T.t0 }}>Action Panel</div>
+              <div style={{ fontSize:10, color:T.t3, marginTop:2 }}>Actions you've agreed to from AI Co-Pilot suggestions</div>
+            </div>
+            <button onClick={()=>setCopilotOpen(true)} style={{ padding:'7px 14px', borderRadius:6, border:'none', background:'linear-gradient(135deg,#1478d4,#7c3aed)', color:'#fff', fontWeight:700, fontSize:11, cursor:'pointer' }}>
+              ✦ Ask Co-Pilot
+            </button>
+          </div>
+
+          {actionItems.length === 0 ? (
+            <Card style={{ textAlign:'center', padding:'40px 20px' }}>
+              <div style={{ fontSize:24, marginBottom:8 }}>✦</div>
+              <div style={{ fontSize:12, fontWeight:700, color:T.t1, marginBottom:4 }}>No actions yet</div>
+              <div style={{ fontSize:11, color:T.t3 }}>Open the AI Co-Pilot, ask about cashflow or CCC strategy, and click Agree on a suggestion to send it here.</div>
+            </Card>
+          ) : (
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:10 }}>
+              {['pending','in_progress','done'].map(col => (
+                <div key={col}>
+                  <Lbl style={{ marginBottom:8 }} c={col==='done'?T.confirmed:col==='in_progress'?T.contract:T.t3}>
+                    {col==='pending'?'Pending':col==='in_progress'?'In Progress':'Done'} ({actionItems.filter(a=>a.status===col).length})
+                  </Lbl>
+                  <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                    {actionItems.filter(a=>a.status===col).map(a => (
+                      <Card key={a.id} style={{ opacity: col==='done'?0.7:1 }}>
+                        <div style={{ display:'flex', justifyContent:'space-between', gap:8, marginBottom:4 }}>
+                          <div style={{ fontSize:12, fontWeight:700, color:T.t0 }}>{a.title}</div>
+                          <button onClick={()=>removeActionItem(a.id)} style={{ border:'none', background:'none', color:T.t3, cursor:'pointer', fontSize:12, lineHeight:1 }}>✕</button>
+                        </div>
+                        <div style={{ fontSize:11, color:T.t2, lineHeight:1.4, marginBottom:6 }}>{a.detail}</div>
+                        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
+                          <span style={{ fontSize:9, color:T.t3, fontFamily:'monospace' }}>via {a.agent}</span>
+                          {a.impact && <span style={{ fontSize:10, fontWeight:700, color:T.confirmed }}>{a.impact}</span>}
+                        </div>
+                        <div style={{ display:'flex', gap:4 }}>
+                          {['pending','in_progress','done'].filter(s=>s!==col).map(s => (
+                            <button key={s} onClick={()=>setActionStatus(a.id, s)} style={{
+                              flex:1, padding:'4px 0', borderRadius:5, border:`1px solid ${T.b1}`, background:T.bg2,
+                              color:T.t2, fontSize:9, fontWeight:700, cursor:'pointer'
+                            }}>
+                              Move to {s==='pending'?'Pending':s==='in_progress'?'In Progress':'Done'}
+                            </button>
+                          ))}
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
+
+      <CopilotFAB onClick={()=>setCopilotOpen(true)} open={copilotOpen} pendingCount={actionItems.filter(a=>a.status==='pending').length} />
+      <CopilotDrawer
+        open={copilotOpen}
+        onClose={()=>setCopilotOpen(false)}
+        messages={copilotMsgs}
+        input={copilotInput}
+        onInputChange={setCopilotInput}
+        onSend={askCopilot}
+        loading={copilotLoading}
+        error={copilotError}
+        decided={decidedSuggestions}
+        onAgree={agreeSuggestion}
+        onDisagree={disagreeSuggestion}
+        flashed={actionFlash}
+        actionCount={actionItems.length}
+      />
     </div>
   );
 }
