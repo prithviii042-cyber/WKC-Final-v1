@@ -1,0 +1,6 @@
+{
+  "name": "wkc-copilot-api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "copilot/index.js"
+}

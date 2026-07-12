@@ -1,3 +1,5 @@
 ﻿node_modules
 dist
 .DS_Store
+api/local.settings.json
+api/node_modules
