@@ -1,7 +1,8 @@
-// AI Co-Pilot backend for WKC Treasury.
-// Runs server-side on Azure Functions so the Anthropic API key never reaches the browser.
-// Configure the ANTHROPIC_API_KEY app setting on your Azure Static Web App (or in
-// api/local.settings.json for local dev — that file is gitignored, never commit it).
+// AI Co-Pilot backend for WKC Treasury, running as a Netlify Function.
+// This keeps the Anthropic API key server-side — it never reaches the browser.
+// Configure the ANTHROPIC_API_KEY environment variable in Netlify:
+// Site configuration -> Environment variables. For local dev with the
+// Netlify CLI, put it in a .env file at the repo root (gitignored).
 
 const SUB_AGENTS = [
   { name: 'AR / Collections Agent', focus: 'receivables timing, DSO, collection risk, customer payment behaviour' },
@@ -29,22 +30,29 @@ Respond ONLY with valid JSON, no markdown code fences, no preamble or trailing t
 }
 Return between 2 and 4 suggestions.`;
 
-module.exports = async function (context, req) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    context.res = { status: 500, headers: { 'Content-Type': 'application/json' }, body: { error: 'Server not configured: ANTHROPIC_API_KEY app setting is missing.' } };
-    return;
+exports.handler = async (event) => {
+  if (event.httpMethod !== 'POST') {
+    return { statusCode: 405, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Method not allowed.' }) };
   }
 
-  const body = req.body || {};
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    return { statusCode: 500, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Server not configured: ANTHROPIC_API_KEY environment variable is missing.' }) };
+  }
+
+  let body;
+  try {
+    body = JSON.parse(event.body || '{}');
+  } catch (e) {
+    return { statusCode: 400, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Invalid JSON body.' }) };
+  }
+
   const question = typeof body.question === 'string' ? body.question.trim() : '';
   if (!question) {
-    context.res = { status: 400, headers: { 'Content-Type': 'application/json' }, body: { error: 'Missing "question" in request body.' } };
-    return;
+    return { statusCode: 400, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Missing "question" in request body.' }) };
   }
   if (question.length > 2000) {
-    context.res = { status: 400, headers: { 'Content-Type': 'application/json' }, body: { error: 'Question too long.' } };
-    return;
+    return { statusCode: 400, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Question too long.' }) };
   }
 
   const snapshot = body.context && typeof body.context === 'object' ? body.context : {};
@@ -68,9 +76,8 @@ module.exports = async function (context, req) {
 
     if (!upstream.ok) {
       const errText = await upstream.text();
-      context.log.error('Anthropic API error', upstream.status, errText);
-      context.res = { status: 502, headers: { 'Content-Type': 'application/json' }, body: { error: 'Upstream AI service error.' } };
-      return;
+      console.error('Anthropic API error', upstream.status, errText);
+      return { statusCode: 502, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Upstream AI service error.' }) };
     }
 
     const data = await upstream.json();
@@ -82,9 +89,8 @@ module.exports = async function (context, req) {
     try {
       parsed = JSON.parse(cleaned);
     } catch (parseErr) {
-      context.log.error('Failed to parse co-pilot JSON response', cleaned);
-      context.res = { status: 502, headers: { 'Content-Type': 'application/json' }, body: { error: 'Could not parse AI response.' } };
-      return;
+      console.error('Failed to parse co-pilot JSON response', cleaned);
+      return { statusCode: 502, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Could not parse AI response.' }) };
     }
 
     // Basic shape validation so a malformed model response never breaks the UI.
@@ -94,9 +100,9 @@ module.exports = async function (context, req) {
       suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions.slice(0, 6) : []
     };
 
-    context.res = { status: 200, headers: { 'Content-Type': 'application/json' }, body: safe };
+    return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(safe) };
   } catch (err) {
-    context.log.error('Copilot function error', err);
-    context.res = { status: 500, headers: { 'Content-Type': 'application/json' }, body: { error: 'Internal error.' } };
+    console.error('Copilot function error', err);
+    return { statusCode: 500, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Internal error.' }) };
   }
 };
